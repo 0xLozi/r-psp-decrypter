@@ -30,7 +30,7 @@ fn psp_decrypt_type0(inbuf: &mut [u8], outbuf: &mut Option<&mut [u8]>) -> Result
         }
     }
 
-    let mut type0 = types::PrxType0::new(inbuf);
+    let mut type0 = types::PrxType0::new(inbuf)?;
 
     if !type0.is_valid(&xorbuf) {
         return Err(PspError::ValidationFailed);

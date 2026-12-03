@@ -64,7 +64,6 @@ pub enum PspError {
 
     #[error("The file is corrupted")]
     CorruptedFile
-
 }
 
 
@@ -83,4 +82,7 @@ pub enum KirkError {
 
     #[error("This is an invalid command...")]
     InvalidCommand,
+
+    #[error("The size of the prx file is below 0x150")]
+    InvalidSize,
 }

@@ -1,13 +1,18 @@
 use crate::error_handling::errors::{KirkError};
 use crate::kirk_lib::kirk_engine::{kirk7};
 
+const MIN_LEN: usize = 0x150;
+
 pub struct PrxType0 {
     data: [u8;0x150],
 }
 
 impl PrxType0 {
-    pub fn new(prx: &[u8]) -> Self {
-        let mut data = [0u8;0x150];
+    pub fn new(prx: &[u8]) -> Result<Self, KirkError> {
+        if prx.len() < MIN_LEN {
+            return Err(KirkError::InvalidSize)
+        }
+        let mut data = [0u8;MIN_LEN];
         data[0..4].copy_from_slice(&prx[0xD0..0xD0+4]);
         data[4..0x18].copy_from_slice(&prx[0xD4.. 0xD4+0x14]);
         data[0x18..0x40].copy_from_slice(&prx[0xE8.. 0xE8 + 0x28]);
@@ -15,7 +20,7 @@ impl PrxType0 {
         data[0x80..0xD0].copy_from_slice(&prx[0x80..0xD0]);
         data[0xD0..0x150].copy_from_slice(&prx[0..0x80]);
 
-        Self { data }
+        Ok(Self { data })
     }
     /// Devuelve los 4 bytes del Tag
     #[allow(unused)]
