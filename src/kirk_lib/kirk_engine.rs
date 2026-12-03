@@ -227,7 +227,7 @@ impl KirkCtx {
 
 
     pub fn kirk_cmd11(&self, outbuff: &mut [u8], inbuff: &[u8], in_size: usize) -> Result<KirkReturnValues, KirkError> {
-        let header = Kirk_SHA1_HEADER::new(inbuff);
+        let header = Kirk_SHA1_HEADER::new(inbuff)?;
         let mut sha = Sha1::new();
 
         if !self.is_kirk_initialized { return Ok(KirkReturnValues::KirkNotInitialized) }

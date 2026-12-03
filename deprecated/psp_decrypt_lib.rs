@@ -9,8 +9,6 @@ use clap::Error;
 use des::Des;
 use cbc::Decryptor;
 use des::cipher::block_padding::NoPadding;
-use crate::common::gunzip;
-use std::{ffi::c_void};
 
 // The des crate automatically includes the cipher rulebook
 // This gives Decryptor the ability to use .new()

@@ -100,54 +100,58 @@ pub struct Kirk_SHA1_HEADER {
     pub data_size: u32
 }
 impl Kirk_SHA1_HEADER {
-    pub fn new(inbuff: &[u8]) -> Self {
-        let data_size = u32::from_le_bytes(inbuff[..4].try_into().unwrap());
+    pub fn new(inbuff: &[u8]) -> Result<Self, KirkError> {
+        let data_size = u32::from_le_bytes(inbuff[..4].try_into()?);
 
-        Self {
-            data_size
-        }
+        Ok(
+            Self {
+                data_size
+            }
+        )
     }
 }
 
 // I have to delete this.. Since we aren't performing Firmware Updates decryption 
-#[allow(dead_code, non_camel_case_types)]
-pub struct ECDSA_POINT <'steve> {
-    x: &'steve mut [u8;0x14],
-    y: &'steve mut [u8;0x14],
-} // 0x28
+//#[allow(dead_code, non_camel_case_types)]
+//pub struct ECDSA_POINT <'steve> {
+    //x: &'steve mut [u8;0x14],
+    //y: &'steve mut [u8;0x14],
+//} // 0x28
+//
+//impl <'steve> ECDSA_POINT <'steve> {
+    //pub fn new(outbuff: &'steve mut [u8]) -> Self {
+//
+        //let (x_slice, rest_buffer) = outbuff.split_at_mut(0x14);
+        //let (y_slice, _) = rest_buffer.split_at_mut(0x14);
+//
+        //Self {
+            //x: x_slice.try_into().unwrap(),
+            //y: y_slice.try_into().unwrap()
+        //}
+    //}
+//}
 
-impl <'steve> ECDSA_POINT <'steve> {
-    pub fn new(outbuff: &'steve mut [u8]) -> Self {
-
-        let (x_slice, rest_buffer) = outbuff.split_at_mut(0x14);
-        let (y_slice, _) = rest_buffer.split_at_mut(0x14);
-
-        Self {
-            x: x_slice.try_into().unwrap(),
-            y: y_slice.try_into().unwrap()
-        }
-    }
-}
-
-#[allow(dead_code, non_camel_case_types)]
-pub struct Kirk_CMD12_BUFFER <'axel>{
-    private_key: &'axel mut [u8;0x14],
-    public_key: ECDSA_POINT<'axel>,
-}
-
-impl <'axel> Kirk_CMD12_BUFFER <'axel> {
-    
-    pub fn new(outbuff: &'axel mut [u8]) -> Self {
-        let (private_key, rest_buffer) = outbuff.split_at_mut(0x14);
-        let public_key = ECDSA_POINT::new(&mut rest_buffer[..0x28]);
-
-        Self {
-            private_key: private_key.try_into().unwrap(),
-            public_key
-        }
-    }
-}
-
+// This is from decrypting firmware updates. Therefore instead of just doing overengineering adding
+// a new made custom error and then raise it before changing the return value by wrapping thme into
+// Result. I just comment them since they are deprecated lmao
+//#[allow(dead_code, non_camel_case_types)]
+//pub struct Kirk_CMD12_BUFFER <'axel>{
+   // private_key: &'axel mut [u8;0x14],
+   // public_key: ECDSA_POINT<'axel>,
+//}
+//
+//impl <'axel> Kirk_CMD12_BUFFER <'axel> {
+   // 
+   // pub fn new(outbuff: &'axel mut [u8]) -> Self {
+       // let (private_key, rest_buffer) = outbuff.split_at_mut(0x14);
+       // let public_key = ECDSA_POINT::new(&mut rest_buffer[..0x28]);
+//
+       // Self {
+           // private_key: private_key.try_into().unwrap(),
+           // public_key
+       // }
+   // }
+//}
 
 
 

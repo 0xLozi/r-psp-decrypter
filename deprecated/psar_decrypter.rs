@@ -933,7 +933,7 @@ mod tests {
 
         // 4. Assertions
         assert!(result.is_ok());
-        assert_eq!(result.unwrap(), 4); // Should return cb_in (4)
+        assert_eq!(result?, 4); // Should return cb_in (4)
         assert_eq!(&output_buffer[..4], &[0xDE, 0xAD, 0xBE, 0xEF]); // Data should be perfectly copied
     }
 
