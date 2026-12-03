@@ -2,14 +2,19 @@ use sha1::{Sha1, Digest};
 use crate::kirk_lib::kirk_engine::{kirk7};
 use crate::error_handling::errors::{KirkError};
 
+const MIN_LEN: usize = 0x150;
+
 pub struct PrxType1 {
     data: [u8; 0x150],
 }
 
 impl PrxType1 {
     /// Construye un nuevo PrxType1 a partir de los datos crudos del archivo.
-    pub fn new(prx: &[u8]) -> Self {
-        let mut data = [0u8; 0x150];
+    pub fn new(prx: &[u8]) -> Result<Self, KirkError> {
+        if prx.len() < MIN_LEN {
+            return Err(KirkError::InvalidSize)
+        }
+        let mut data = [0u8;MIN_LEN];
         
         // utilizamos los offsets del C++ original:
         data[0..4].copy_from_slice(&prx[0xD0..0xD4]);       // tag
@@ -19,7 +24,7 @@ impl PrxType1 {
         data[0x80..0xD0].copy_from_slice(&prx[0x80..0xD0]);  // kirkBlock parte 2
         data[0xD0..0x150].copy_from_slice(&prx[0..0x80]);    // prxHeader (128 bytes / 0x80)
 
-        Self { data }
+        Ok(Self { data })
     }
 
     pub fn decrypt(&mut self, key_id: i32) -> Result<(), KirkError> {

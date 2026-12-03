@@ -96,7 +96,7 @@ fn psp_decrypt_type1(inbuf: &mut [u8], outbuf: &mut Option<&mut [u8]>) -> Result
     }
 
     // Now we initialize the type1 struct
-    let mut type1 = types::PrxType1::new(inbuf);
+    let mut type1 = types::PrxType1::new(inbuf)?;
 
     // And then decrypt
 	type1.decrypt(key_id)
