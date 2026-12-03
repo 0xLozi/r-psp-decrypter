@@ -1,4 +1,4 @@
-use crate::{error_handling::errors::KirkError};
+use crate::error_handling::errors::KirkError;
 use aes::Aes128;
 
 
@@ -244,35 +244,27 @@ impl Kirk_Aes128CBC_Header {
         }
     }
 
-    pub fn mode(&self) -> u32 {
-        u32::from_le_bytes(self.data[0..4].try_into().unwrap())
+    pub fn mode(&self) -> Result<u32, KirkError> {
+        Ok(u32::from_le_bytes(self.data[0..4].try_into()?))
     }
 
-    pub fn unk_4(&self) -> u32 {
-        u32::from_le_bytes(self.data[4..8].try_into().unwrap())
+    pub fn unk_4(&self) -> Result<u32, KirkError> {
+        Ok(u32::from_le_bytes(self.data[4..8].try_into()?))
     }
 
-    pub fn unk_8(&self) -> u32 {
-        u32::from_le_bytes(self.data[8..0xC].try_into().unwrap())
+    pub fn unk_8(&self) -> Result<u32, KirkError> {
+        Ok(u32::from_le_bytes(self.data[8..0xC].try_into()?))
     }
 
-    pub fn keyseed(&self) -> u32 {
-        u32::from_le_bytes(self.data[0xC..0x10].try_into().unwrap())
-
+    pub fn keyseed(&self) -> Result<u32, KirkError> {
+        Ok(u32::from_le_bytes(self.data[0xC..0x10].try_into()?))
     }
 
-    pub fn data_size(&self) -> u32 {
-        u32::from_le_bytes(self.data[0x10..0x14].try_into().unwrap())
-
+    pub fn data_size(&self) -> Result<u32, KirkError> {
+        Ok(u32::from_le_bytes(self.data[0x10..0x14].try_into()?))
     }
 
 }
-
-
-
-
-
-
 
 
 
@@ -282,15 +274,19 @@ pub struct HeaderKeys {
     pub cmac: [u8;16],
 }
 
+// this one I think I can use KirkError or something like that because i have thiserror that
+// automatically casts that error and put it into kirkerror or smt like that
 impl HeaderKeys {
-    pub fn new(slice: &[u8;32]) -> Self {
-        let aes = slice[0..16].try_into().unwrap();
-        let cmac = slice[16..32].try_into().unwrap();
+    pub fn new(slice: &[u8;32]) -> Result<Self, KirkError> {
+        let aes = slice[0..16].try_into()?;
+        let cmac = slice[16..32].try_into()?;
 
-        Self {
-            aes,
-            cmac
-        }
+        Ok(
+            Self {
+                aes,
+                cmac
+            }
+        )
     }
 }
 

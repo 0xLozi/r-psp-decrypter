@@ -83,6 +83,18 @@ pub enum KirkError {
     #[error("This is an invalid command...")]
     InvalidCommand,
 
-    #[error("The size of the prx file is below 0x150")]
+    #[error("Invalid buffer or key size")]
     InvalidSize,
+
+    #[error("Error converting slice: {0}")]
+    SliceConversion(#[from] std::array::TryFromSliceError),
+
+    #[error("Initialization failed")]
+    InitFailed,
+
+    #[error("Padding error")]
+    PadError,
+
+    #[error("Unpad Error")]
+    UnpadError,
 }

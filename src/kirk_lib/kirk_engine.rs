@@ -113,7 +113,7 @@ impl KirkCtx {
                     unimplemented!("ECDSA signature verification is not yet implemented.");
             }
         } else {
-            let ret = self.kirk_cmd10(inbuff,size).unwrap();
+            let ret = self.kirk_cmd10(inbuff,size)?;
             if ret != KirkReturnValues::KirkOperationSuccess {
                 return Ok(ret);
             }
@@ -126,19 +126,19 @@ impl KirkCtx {
         let header = Kirk_Aes128CBC_Header::new(inbuff);
     
         if !self.is_kirk_initialized {return Ok(KirkReturnValues::KirkNotInitialized);}
-        if header.mode() != KirkModes::KirkModeEncryptCbc as u32 {return Ok(KirkReturnValues::KirkInvalidMode);}
-        if header.data_size() == 0 { return Ok(KirkReturnValues::KirkDataSizeZero);}
+        if header.mode()? != KirkModes::KirkModeEncryptCbc as u32 {return Ok(KirkReturnValues::KirkInvalidMode);}
+        if header.data_size()? == 0 { return Ok(KirkReturnValues::KirkDataSizeZero);}
 
-        let key: &[u8] = kirk_4_7_get_key(header.keyseed() as i32)?;
+        let key: &[u8] = kirk_4_7_get_key(header.keyseed()? as i32)?;
 
         let iv = [0u8;16];
         let encryptor = Aes128CbcEnc::new(key.into(), &iv.into());
 
         // doing b2b since we don't want an in-place encryption lmao
         encryptor.encrypt_padded_b2b_mut::<cbc::cipher::block_padding::NoPadding>(
-            &inbuff[0x14..0x14+header.data_size() as usize], 
-            &mut outbuff[0x14..0x14 + header.data_size() as usize]
-        ).unwrap();
+            &inbuff[0x14..0x14+header.data_size()? as usize], 
+            &mut outbuff[0x14..0x14 + header.data_size()? as usize]
+        ).map_err(|_| KirkError::PadError)?;
 
         Ok(KirkReturnValues::KirkOperationSuccess)
     }
@@ -147,19 +147,19 @@ impl KirkCtx {
         let header = Kirk_Aes128CBC_Header::new(inbuff);
 
         if !self.is_kirk_initialized { return Ok(KirkReturnValues::KirkNotInitialized) }
-        if header.mode() != KirkModes::KirkModeDecryptCbc as u32 { return Ok(KirkReturnValues::KirkInvalidMode) }
-        if header.data_size() == 0 { return Ok(KirkReturnValues::KirkInvalidSize) }
+        if header.mode()? != KirkModes::KirkModeDecryptCbc as u32 { return Ok(KirkReturnValues::KirkInvalidMode) }
+        if header.data_size()? == 0 { return Ok(KirkReturnValues::KirkInvalidSize) }
 
-        let key: &[u8] = kirk_4_7_get_key(header.keyseed() as i32)?;
+        let key: &[u8] = kirk_4_7_get_key(header.keyseed()? as i32)?;
         // we skip if(key == (u8*)KIRK_INVALID_SIZE) return KIRK_INVALID_SIZE; since we already deal with the resutl of kirk_4_7_get_key by doing "?"
 
         let iv = [0u8;16];
         let decryptor = Aes128CbcDec::new(key.into(), &iv.into());
-        decryptor.decrypt_padded_b2b_mut::<cbc::cipher::block_padding::NoPadding>(
-            &inbuff[0x14..0x14+header.data_size() as usize], 
-            &mut outbuff[..header.data_size() as usize]
-        ).unwrap();
-
+        decryptor.
+            decrypt_padded_b2b_mut::<cbc::cipher::block_padding::NoPadding>(
+                &inbuff[0x14..0x14+header.data_size()? as usize], 
+                &mut outbuff[..header.data_size()? as usize]
+            ).map_err(|_| KirkError::UnpadError)?;
 
         Ok(KirkReturnValues::KirkOperationSuccess)
     }
@@ -171,12 +171,12 @@ impl KirkCtx {
 
         if !self.is_kirk_initialized { return Ok(KirkReturnValues::KirkNotInitialized); }
 
-        let mode = header.mode().unwrap();
+        let mode = header.mode()?;
         if !(mode == KirkModes::KirkModeCmd1 as u32 || mode == KirkModes::KirkModeCmd2 as u32 || mode == KirkModes::KirkModeCmd3 as u32) { 
             return Ok(KirkReturnValues::KirkInvalidMode); 
         }
 
-        if header.data_size().unwrap() == 0 { return Ok(KirkReturnValues::KirkDataSizeZero); }
+        if header.data_size()? == 0 { return Ok(KirkReturnValues::KirkDataSizeZero); }
 
         if mode == KirkModes::KirkModeCmd1 as u32 {
             let iv = [0u8;16];
@@ -192,10 +192,10 @@ impl KirkCtx {
             };
 
             // Using this for simplicitly in order to not hit my head in the future
-            let keys_clean = kirk_headers::HeaderKeys::new(&keys[0..32].try_into().unwrap());
+            let keys_clean = kirk_headers::HeaderKeys::new(&keys[0..32].try_into()?)?;
 
             let mut mac = 
-                <Cmac::<Aes128> as Mac>::new_from_slice(&keys_clean.cmac).unwrap();
+                <Cmac::<Aes128> as Mac>::new_from_slice(&keys_clean.cmac).map_err(|_| KirkError::InvalidSize)?;
             
             mac.update(&inbuff[0x60..0x60+0x30]);
             let cmac_header_hash: [u8;16] = mac.finalize().into_bytes().into();
@@ -204,15 +204,15 @@ impl KirkCtx {
                 return Ok(KirkReturnValues::KirkHeaderHashInvalid);
             }
 
-            let mut chk_size = header.data_size().unwrap() as usize;
+            let mut chk_size = header.data_size()? as usize;
             if !chk_size.is_multiple_of(16) {
                 chk_size += 16 - (chk_size % 16);
             }
 
-            let data_offset = header.data_offset().unwrap() as usize;
+            let data_offset = header.data_offset()? as usize;
             let total_hash_size = 0x30 + chk_size + data_offset;
 
-            let mut data_mac = <Cmac::<Aes128> as Mac>::new_from_slice(&keys_clean.cmac).unwrap();
+            let mut data_mac = <Cmac::<Aes128> as Mac>::new_from_slice(&keys_clean.cmac).map_err(|_| KirkError::InvalidSize)?;
             data_mac.update(&inbuff[0x60 .. 0x60 + total_hash_size]);
             let cmac_data_hash: [u8; 16] = data_mac.finalize().into_bytes().into();
 
