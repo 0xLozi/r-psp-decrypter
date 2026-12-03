@@ -186,7 +186,7 @@ fn psp_decrypt_type2(inbuf: &mut [u8], outbuf: &mut Option<&mut [u8]>) -> Result
 
     let xorbuf = expanded_seed(key_info, key_id, None)?;
 
-    let mut type2 = types::PrxType2::new(inbuf);
+    let mut type2 = types::PrxType2::new(inbuf)?;
     type2.decrypt(key_id)?;
 
     if !type2.is_valid(&xorbuf) {
@@ -278,7 +278,7 @@ fn psp_decrypt_type5(inbuf: &mut [u8], outbuf: &mut Option<&mut [u8]>, external_
         Some(external_seed), // Here we inyect the key that we stole from PSAR
     )?;
 
-    let mut type5 = types::PrxType5::new(inbuf);
+    let mut type5 = types::PrxType5::new(inbuf)?;
     
     // Then we decrypt the header by using the external seed
     // Type 5 use internaly KIRK_CMD5, it doesn't use CMD1.

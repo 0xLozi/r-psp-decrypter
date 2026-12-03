@@ -6,6 +6,8 @@ pub struct PrxType2 {
     data: [u8; 0x150],
 }
 
+const MIN_LEN: usize = 0x150;
+
 impl PrxType2 {
     const TAG: std::ops::Range<usize>       = 0x00..0x04;
     const EMPTY: std::ops::Range<usize>     = 0x04..0x5C;
@@ -15,9 +17,12 @@ impl PrxType2 {
     const KIRK_META: std::ops::Range<usize> = 0xC0..0xD0;
     const PRX_HDR: std::ops::Range<usize>   = 0xD0..0x150;
 
-    pub fn new(prx: &[u8]) -> Self {
+    pub fn new(prx: &[u8]) -> Result<Self, KirkError> {
         // Definimos el mapa de memoria estático para no tener que usar números mágicos...
-        let mut data = [0u8; 0x150];
+        if prx.len() < MIN_LEN {
+            return Err(KirkError::InvalidSize)
+        }
+        let mut data = [0u8;MIN_LEN];
 
         data[Self::TAG].copy_from_slice(&prx[0xD0..0xD4]);
         data[Self::ID].copy_from_slice(&prx[0x140..0x150]);
@@ -30,7 +35,7 @@ impl PrxType2 {
         data[Self::KIRK_META].copy_from_slice(&prx[0xB0..0xC0]);
         data[Self::PRX_HDR].copy_from_slice(&prx[0..0x80]);
 
-        Self { data }
+        Ok(Self { data })
     }
 
     pub fn decrypt(&mut self, key_id: i32) -> Result<(), KirkError> {

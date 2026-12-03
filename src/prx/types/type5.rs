@@ -5,10 +5,15 @@ pub struct PrxType5 {
     data: [u8;0x150],
 }
 
+const MIN_LEN: usize = 0x150;
+
 impl PrxType5 {
 
-    pub fn new(prx: &[u8]) -> Self {
-        let mut data = [0u8; 0x150];
+    pub fn new(prx: &[u8]) -> Result<Self, KirkError> {
+        if prx.len() < MIN_LEN {
+            return Err(KirkError::InvalidSize)
+        }
+        let mut data = [0u8;MIN_LEN];
         
         // 1. tag
         data[0..0x04].copy_from_slice(&prx[0xD0..0xD4]);
@@ -25,7 +30,7 @@ impl PrxType5 {
         // 7. prxHeader
         data[0xD0..0x150].copy_from_slice(&prx[0..0x80]);
 
-        Self { data }
+        Ok(Self { data })
     }
 
     pub fn tag(&self) -> &[u8] {
