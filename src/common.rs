@@ -47,5 +47,5 @@ pub fn gunzip(inbuf: &[u8], in_size: usize, outbuf: &mut [u8], out_size: usize, 
     if let Some(real_value) = real_in_size {
         *real_value = inflater.total_in() as u32;
     }
-    return inflater.total_out() as i32;
+    inflater.total_out() as i32
 }

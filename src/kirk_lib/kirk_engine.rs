@@ -81,7 +81,7 @@ impl KirkCtx {
 
     
     pub fn kirk_cmd1(&self, _outbuff: &mut [u8], inbuff: &[u8], size: usize) -> Result<KirkReturnValues, KirkError> {
-        let header = KirkCmd1Header::new(&inbuff);
+        let header = KirkCmd1Header::new(inbuff);
 
         if size < 0x90 { return Ok(KirkReturnValues::KirkInvalidSize); }
         if !self.is_kirk_initialized { return Ok(KirkReturnValues::KirkNotInitialized);}
@@ -103,17 +103,14 @@ impl KirkCtx {
             //let clean_aes_key = &keys_buffer[0..16];
             //let clean_cmac_key = &keys_buffer[16..32];
 
-            if header.is_ecdsa() {
-                if self.g_check_ecsda {
+            if header.is_ecdsa() && self.g_check_ecsda {
                     // we need a fucking SHA_CTX...
                     // SHA_CTX sha;
                     //let mut hasher = Sha1::new();
                     //let eheader = KirkCmd1EcdsaHeader::new(inbuff);
                     //let kirk1_pub = [0u8;0x28];
                     //let header_hash = [0u8;0x14];
-                    
                     unimplemented!("ECDSA signature verification is not yet implemented.");
-                }
             }
         } else {
             let ret = self.kirk_cmd10(inbuff,size).unwrap();
@@ -122,18 +119,17 @@ impl KirkCtx {
             }
         }
 
-        return Ok(KirkReturnValues::KirkOperationSuccess);
+        Ok(KirkReturnValues::KirkOperationSuccess)
     }
 
     pub fn kirk_cmd4(&self, outbuff: &mut [u8], inbuff: &[u8], _size: usize) -> Result<KirkReturnValues, KirkError> {
-        let header = Kirk_Aes128CBC_Header::new(&inbuff);
-        let key: &[u8];
+        let header = Kirk_Aes128CBC_Header::new(inbuff);
     
         if !self.is_kirk_initialized {return Ok(KirkReturnValues::KirkNotInitialized);}
         if header.mode() != KirkModes::KirkModeEncryptCbc as u32 {return Ok(KirkReturnValues::KirkInvalidMode);}
         if header.data_size() == 0 { return Ok(KirkReturnValues::KirkDataSizeZero);}
 
-        key = kirk_4_7_get_key(header.keyseed() as i32)?;
+        let key: &[u8] = kirk_4_7_get_key(header.keyseed() as i32)?;
 
         let iv = [0u8;16];
         let encryptor = Aes128CbcEnc::new(key.into(), &iv.into());
@@ -148,14 +144,13 @@ impl KirkCtx {
     }
 
     pub fn kirk_cmd7(&self, outbuff: &mut [u8], inbuff: &[u8], _size: usize) -> Result<KirkReturnValues, KirkError> {
-        let header = Kirk_Aes128CBC_Header::new(&inbuff);
-        let key: &[u8];
+        let header = Kirk_Aes128CBC_Header::new(inbuff);
 
         if !self.is_kirk_initialized { return Ok(KirkReturnValues::KirkNotInitialized) }
         if header.mode() != KirkModes::KirkModeDecryptCbc as u32 { return Ok(KirkReturnValues::KirkInvalidMode) }
         if header.data_size() == 0 { return Ok(KirkReturnValues::KirkInvalidSize) }
 
-        key = kirk_4_7_get_key(header.keyseed() as i32)?;
+        let key: &[u8] = kirk_4_7_get_key(header.keyseed() as i32)?;
         // we skip if(key == (u8*)KIRK_INVALID_SIZE) return KIRK_INVALID_SIZE; since we already deal with the resutl of kirk_4_7_get_key by doing "?"
 
         let iv = [0u8;16];
@@ -210,7 +205,7 @@ impl KirkCtx {
             }
 
             let mut chk_size = header.data_size().unwrap() as usize;
-            if chk_size % 16 != 0 {
+            if !chk_size.is_multiple_of(16) {
                 chk_size += 16 - (chk_size % 16);
             }
 
@@ -445,7 +440,7 @@ pub fn kirk_4_7_get_key(key_type: i32) -> Result<&'static[u8;16], KirkError> {
     if key_type < 0 || key_type >= 0x80 {
         return Err(KirkError::InvalidKeyId);
     }
-    return Ok(&KEYVAULT[key_type as usize]);
+    Ok(&KEYVAULT[key_type as usize])
 }
 
 // interesting, this means the key has 128 bits of size
