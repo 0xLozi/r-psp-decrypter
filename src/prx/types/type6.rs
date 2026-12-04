@@ -48,6 +48,14 @@ impl PrxType6 {
         Ok(())
     }
 
+    pub fn tag(&self) -> &[u8] { &self.data[TAG] }
+    pub fn id(&self) -> &[u8] { &self.data[ID] }
+    pub fn sha1(&self) -> &[u8] { &self.data[SHA1] }
+    pub fn kirk_header1(&self) -> &[u8] { &self.data[KIRKHEADER1] }
+    pub fn kirk_header2(&self) -> &[u8] { &self.data[KIRKHEADER2] }
+    pub fn prx_header(&self) -> &[u8] { &self.data[PRXHEADER] }
+    pub fn empty(&self) -> &[u8] { &self.data[EMPTY] }
+    pub fn kirk_metadata(&self) -> &[u8] { &self.data[KIRKMETADATA] }
 }
 
 
