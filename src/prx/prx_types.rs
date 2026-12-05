@@ -2,6 +2,7 @@ use crate::error_handling::errors::{KirkError, PspError};
 use crate::kirk_lib::kirk_engine::{kirk7, kirk_cmd1_decrypt};
 use crate::kirk_lib::kirk_headers::KirkCmd1Header;
 use crate::keys::{get_tag_info, get_tag_info_2};
+use crate::prx::types::PrxType6;
 use crate::tag_info::{KeyType};
 use super::types;
 
@@ -337,6 +338,52 @@ fn psp_decrypt_type5(inbuf: &mut [u8], outbuf: &mut Option<&mut [u8]>, external_
     Ok(real_size)   
 }
 
+
+fn psp_decrypt_type6(inbuff: &mut [u8], outbuf: &mut Option<&mut [u8]>, external_seed: &[u8;16]) -> Result<usize, PspError> {
+    let decrypt_size = read_i32_le(inbuff, 0xB0)?;
+    let tag = read_u32_le(inbuff, 0xD0)?;
+    let pti = get_tag_info_2(tag)?;
+
+    // here we check that range is non-zero.. Well, it's disabled... But it says that I have to
+    // check above about why... But it doesn't say anything... Liek wtf
+    let xorbuff = expanded_seed (
+        pti.key, 
+        pti.code as i32,
+        Some(external_seed), // Here we inyect the key that we stole from PSAR
+    )?;
+    
+	// construct the header format for a type 2 prx
+	//PRXType6 type6(inbuf);
+	//type6.decrypt(pti->code);
+
+    let mut type6 = PrxType6::new(inbuff)?;
+    type6.decrypt(pti.code as i32)?;
+
+    
+	//SHA_CTX ctx;
+	//SHAInit(&ctx);
+	//SHAUpdate(&ctx, type6.tag, sizeof(type6.tag));
+	//SHAUpdate(&ctx, xorbuf.data(), 0x10);
+	//SHAUpdate(&ctx, type6.empty, sizeof(type6.empty));
+	//SHAUpdate(&ctx, type6.ecdsaSignatureTail, sizeof(type6.ecdsaSignatureTail));
+	//SHAUpdate(&ctx, type6.id, sizeof(type6.id));
+	//SHAUpdate(&ctx, type6.kirkHeader, sizeof(type6.kirkHeader));
+	//SHAUpdate(&ctx, type6.kirkMetadata, sizeof(type6.kirkMetadata));
+	//SHAUpdate(&ctx, type6.prxHeader, sizeof(type6.prxHeader));
+	//u8 sha1[0x14];
+	//SHAFinal(sha1, &ctx);
+    if !type6.is_valid(&xorbuff)? { // &[u8;0x90]
+        return Err(PspError::ValidationFailed);
+    }
+
+    Ok(9853)
+}
+
+
+
+
+
+
 fn decrypt_kirk_header(outbuf: &mut [u8], inbuf: &[u8], xorbuf: &[u8], key_id: i32) -> Result<(), KirkError>{
     for i in 0..0x40 {
         outbuf[i] = inbuf[i] ^ xorbuf[i];
@@ -422,6 +469,16 @@ fn read_u32_le(buf: &[u8], offset: usize) -> Result<u32, PspError> {
         .ok_or(PspError::SizeError)?
         .try_into()?;
     Ok(u32::from_le_bytes(bytes))
+}
+
+
+fn read_i32_le(buf: &[u8], offset: usize) -> Result<i32, PspError> {
+    Ok
+    (
+        i32::from_le_bytes (
+                buf.get(offset..offset+4).ok_or(PspError::SizeError)?.try_into()?
+        )
+    )
 }
 
 

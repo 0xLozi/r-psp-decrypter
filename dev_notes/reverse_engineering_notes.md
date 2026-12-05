@@ -391,10 +391,112 @@ If I have a custom buffer that is 500 bytes len, while doing the write() functio
 
 Therefore What rust does with write_all() is, just as the function describes, make sure that the OS writes each byte from the buffer and until it doesn't finished writing every byte, it doesn't stop.
 
+---
 
+# I got stuck at decryption type 5. Here's where I got stuck
 
+```rust
+fn psp_decrypt_type6(inbuff: &mut [u8], outbuf: &mut Option<&mut [u8]>, external_seed: &[u8;16]) -> Result<usize, PspError> {
+    ...
+    // here we check that range is non-zero.. Well, it's disabled... But it says that I have to
+    // check above about why... But it doesn't say anything... Liek wtf
+    let xorbuff = expanded_seed (
+        pti.key, 
+        pti.code as i32,
+        Some(external_seed), // Here we inyect the key that we stole from PSAR
+    )?;
+    
+    Ok(9853)
+}
+```
 
+So basically, when I look at pti.key, it isn't just like type5:
+```rust
+// Here we use the external seed instead of tag.seed
+let xorbuff = expanded_seed(
+    tag.key, 
+    tag.code as i32,
+    Some(external_seed), // Here we inyect the key that we stole from PSAR
+)?;
+```
+Here, it takes `tag.key` as a `&'static TAG_INFO2`, and `&'static TAG_INFO2` is `pub key: &'static [u8; 16]`. So when I use `expanded_seed`, `expanded_seed` receives `key: i32`... Wait, I lied, `tag.key` is being sent as a seed rather than a key whatsoever. Therefore it's type is valid for it. Ok I'm gonna look up into the original implementation and see how they send tag.key:
 
+#### Original Implementation:
+```c
+// expand the seed into a xor buffer
+auto xorbuf = expandSeed(pti->key, pti->code, seed);
+```
+And in order to recall what were the parameters of expandSeed inside the original implementation, this is how it is:
+
+```c
+static std::array<u8, 0x90> expandSeed(const u8 *seed, int key, const u8 *bonusSeed = nullptr)
+```
+
+Interesting, so basically the key is doing the same: rather than being sent as a key, is being sent as a `u8 *seed`... I don't know what they do that, but is so fcking confusing.
+
+Ok so in order to implement this by myself, I have to understand what exactly is the pti type. Becase when I perform get_tag_info2, key could be a u8 key or a u32 key:
+```rust
+#[allow(non_camel_case_types)]
+pub struct TAG_INFO {
+    pub tag: u32,
+    pub key: KeyType,
+    pub code: u8,
+    pub code_extra: u8,
+}
+
+// and
+pub enum KeyType {
+    U32(&'static [u32; 36]),
+    U8(&'static [u8; 144]),
+}
+```
+
+So that's where my brain collapses. this is what it returns get_tag_info2 inside the original tool:
+```c
+static const TAG_INFO2 *GetTagInfo2(u32 tagFind)
+{
+	for (u32 iTag = 0; iTag < sizeof(g_tagInfo2) / sizeof(TAG_INFO2); iTag++)
+	{
+		if (g_tagInfo2[iTag].tag == tagFind)
+		{
+			return &g_tagInfo2[iTag];
+		}
+	} 
+
+	return NULL; // not found
+}
+```
+It returns a NULL (lol) or a reference pointing to the iTag index, and if we look at what exactly is the type, we find this:
+```c
+struct TAG_INFO2
+{
+	u32 tag; // 4 byte value at offset 0xD0 in the PRX file
+	const u8 *key; // 16 bytes keys
+	u8 code; // code for scramble
+	u8 type;
+	const u8 *seed;
+};
+
+```
+
+wow, it's 16 bytes keys, so why did it create a KeyType struct? because from what I see inside the original tool, there aren't any 32 bytes long key...Ok my bad, I was looking at `TAG_INFO2` rather than `TAG_INFO` lmao. Ok let's do this again:
+```c
+struct TAG_INFO
+{
+	u32 tag; // 4 byte value at offset 0xD0 in the PRX file
+	const u32 *key; // "step1_result" use for XOR step
+	u8 code;
+	u8 codeExtra;
+};
+```
+
+Yes!!! the key is a u32 pointer. And here:
+```c
+	const auto pti = GetTagInfo2((u32)*(u32_le *)&inbuf[0xD0]);
+
+```
+### Solution
+Sleep more...While looking at the original code, I haven't noticed that typ6 was calling `get_tag_info2` rather than `get_tag_info`
 
 
 
