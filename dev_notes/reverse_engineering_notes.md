@@ -496,7 +496,7 @@ Yes!!! the key is a u32 pointer. And here:
 
 ```
 ### Solution
-Sleep more...While looking at the original code, I haven't noticed that typ6 was calling `get_tag_info2` rather than `get_tag_info`
+Sleep more...While looking at the original code, I haven't noticed that typ6 was calling `get_tag_info2` rather than `get_tag_info`. that's why I was trying to understand how the hell can I convert a u32 into a u16 and aso trying to understand why exactly they made that decision. But the error was mine though. It was that I was using another function rather than using get_tag_info normally... Well at least now it works so perfect.
 
 
 
