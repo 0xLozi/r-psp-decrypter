@@ -203,3 +203,61 @@ Dynamic slices (`&mut [u8]`) are explicitly upgraded to fixed-size array pointer
 - Lifetime Complexity: The codebase requieres explicit lifetime annotations which increates de learning curve and too much syntax noise.
 - Strict Construction: Structs must be instantiated specifically via factory methods, that hancdle safe partitioning, rather than direct instantiation.
 
+# New decision design inside `kirk_cmd1_header`
+## The core problem that I found
+`kirk_cmd1_header<'a>` wraps a mutabel reference inside a fized size array:
+```rust
+pub struct kirk_cmd1_header<'a> {
+    pub data: &'a mut [u8;0x90],
+}
+```
+
+When a method takes `&self` and then tries to return a `&'a [u8]` (or `&'a mut [u8]'`):
+- Indexing `&self.data[0x80..0x90]` reborrows `self.data` for the shorter lifetime of the `&self` borrow (`'1`), not `'a`.
+- Returning a slice tied to 'a or 'mut while self is being borrowed it could fail to compile (lifetime may not live long enough) or it locks up the struct so you cannot simultaneously read/write other fields or pass mutable slices without running into borrow-checker collisions.
+
+## Zero-Copy & avoiding struct duplication
+because `kisk_cmd1_header<'a>` hols `&'mut [u8; 0x90]`, you wanna pass or reference the header without needing the clone/copying buffers or duplicating mutable borrows across call sites.
+
+No borrow: A method that only computes an offset range inside the header (liek 0x80..0x90) doesn't even need self.data at runtime. So returning std::ops::Range<usize> literally returns to usize indices (start and end) with zero reference attached to self whatsoever!!!
+
+
+## Why I think this approach of dropping `&self` is cleaner
+When a method on `impl<'a> kirk_cmd1_header<'a>` doesn't read any fields of self, removing self turns into an associated function called via the double colon `::` (e.g `kirk_cmd1_header::unk5()`).
+* Zero borrow of self: Calling `kirk_cmd1_header::unk5()` doesn't take `&self` or `&mut self` at all, so it can never conflict with an active mutable borrow of hdr or `hdr.data`.
+* It's usable even when hdr is already mutably borrowed: You can hold a mutable borrow or pass `&mut hdr.data` while still calling `kirk_cmd1_header::unk5()`
+
+## How it mutates
+If I wanna mutate in the future the header. I can just do this:
+```rust
+hdr.data[kirk_cmd1_header::unk5()].copy_from_slice(&new_bytes);
+```
+And it would behave based on the ranges inside `hdr.data`
+
+
+### Another explanation
+I wanna explain more about this code because I love what it does at each step
+```rust
+pub fn new(slice: &'a mut [u8]) -> Result<Self, KirkError> {
+    if slice.len() < 0x90 {
+        return Err(KirkError::SizeError)
+    }
+    let data: &'a mut [u8; 0x90] = (&mut slice[..0x90])
+        .try_into()
+        .unwrap(); // I can explain: Above I'm making sure that the len is valid. Therefore is
+                   // literally impossible that this fails
+
+    Ok(Self { data: data })
+}
+```
+1. Constructs a range (`..0x90`): It evaluates to `std::ops::RangeTo { end: 0x90}`, which goes from 0 to `0x8F`.
+2. Checks the bounds and then and indexes (`slice[..0x90]`): Calls `SliceIndex<[u8]>::index_mut` on the range. Then it checks that `0x90 <= slice_len()` (panicking if out of bounds, that's why my `if slice.len() < 0x90` prevents it) and then produces a place expression pointing to the unsized `[u8]` sub slice of length `0x90`.
+3. Reborrows mutably (`&mut ...`): Because slice is already a mutable reference (&'a mut [u8]), taking &mut of that sub slice reborrows it as a &mut [u8] spanning those first 0x90 bytes for a scoped borrow lifetime (while slice itself stays tied to 'a).
+4. Feeds `.try_into()` for type conversion: That temporary &mut [u8] expression becomes the receiver of .try_into(), which converts the dynamically sized mutable slice into `&mut [u8; 0x90]`. 
+
+
+
+
+
+
+

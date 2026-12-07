@@ -1,6 +1,6 @@
 use crate::error_handling::errors::{KirkError, PspError};
 use crate::kirk_lib::kirk_engine::{kirk7, kirk_cmd1_decrypt};
-use crate::kirk_lib::kirk_headers::KirkCmd1Header;
+use crate::kirk_lib::kirk_headers::{KirkCmd1Header, kirk_cmd1_header};
 use crate::keys::{get_tag_info, get_tag_info_2};
 use crate::prx::types::PrxType6;
 use crate::tag_info::{KeyType};
@@ -339,7 +339,7 @@ fn psp_decrypt_type5(inbuf: &mut [u8], outbuf: &mut Option<&mut [u8]>, external_
 }
 
 
-fn psp_decrypt_type6(inbuff: &mut [u8], outbuf: &mut Option<&mut [u8]>, external_seed: &[u8;16]) -> Result<usize, PspError> {
+fn psp_decrypt_type6(inbuff: &mut [u8], outbuf: &mut [u8], external_seed: &[u8;16]) -> Result<usize, PspError> {
     let decrypt_size = read_i32_le(inbuff, 0xB0)?;
     let tag = read_u32_le(inbuff, 0xD0)?;
     let pti = get_tag_info_2(tag)?;
@@ -359,29 +359,34 @@ fn psp_decrypt_type6(inbuff: &mut [u8], outbuf: &mut Option<&mut [u8]>, external
     let mut type6 = PrxType6::new(inbuff)?;
     type6.decrypt(pti.code as i32)?;
 
-    
-	//SHA_CTX ctx;
-	//SHAInit(&ctx);
-	//SHAUpdate(&ctx, type6.tag, sizeof(type6.tag));
-	//SHAUpdate(&ctx, xorbuf.data(), 0x10);
-	//SHAUpdate(&ctx, type6.empty, sizeof(type6.empty));
-	//SHAUpdate(&ctx, type6.ecdsaSignatureTail, sizeof(type6.ecdsaSignatureTail));
-	//SHAUpdate(&ctx, type6.id, sizeof(type6.id));
-	//SHAUpdate(&ctx, type6.kirkHeader, sizeof(type6.kirkHeader));
-	//SHAUpdate(&ctx, type6.kirkMetadata, sizeof(type6.kirkMetadata));
-	//SHAUpdate(&ctx, type6.prxHeader, sizeof(type6.prxHeader));
-	//u8 sha1[0x14];
-	//SHAFinal(sha1, &ctx);
     if !type6.is_valid(&xorbuff)? { // &[u8;0x90]
         return Err(PspError::ValidationFailed);
     }
 
+	//constexpr auto offset = sizeof(PSP_Header)-sizeof(KIRK_CMD1_ECDSA_HEADER)-sizeof(type6.prxHeader);
+    // PSP_Header size = 0x150
+    // KIRK_CMD1_ECDSA_HEADER size = 0x90 (commented inside the original decryption tool)
+    // type6.prxHeader size = we can just call it
+    // Ok basically this is 0x150, Looked it up inside PrxDecrypter.h -> typedefstruct PSP_Header =
+    // 0x150
+    //
+    // let offset_size = 0x150 - 0x90 - 0x80 = 0x40;
+    let mut offset = 0x40 as usize;
+
+
+	//KIRK_CMD1_ECDSA_HEADER *header = reinterpret_cast<KIRK_CMD1_ECDSA_HEADER *>(outbuf+offset);
+    //pub fn new(decrypted_kirk_block: &[u8]) -> Self {
+    //Ok I already told why this decisiton desing rather that just copy the entire struct. I think
+    //it's better because it preserves the zero copy idea
+    let header = kirk_cmd1_header::new(&mut outbuf[offset..])?;
+    header.data.fill(0);
+    // 0x40 (offset) + 0x40 = 0x80
+    // outbuf[0x80..].copy_from_slice(type6.ecdsa_signature_trail());
+
+
+
     Ok(9853)
 }
-
-
-
-
 
 
 fn decrypt_kirk_header(outbuf: &mut [u8], inbuf: &[u8], xorbuf: &[u8], key_id: i32) -> Result<(), KirkError>{

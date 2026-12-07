@@ -294,9 +294,86 @@ impl HeaderKeys {
     }
 }
 
-
 pub struct KirkCtx { 
     pub is_kirk_initialized: u8,
     pub aes_kirk1: Aes128,
 }
 
+pub struct kirk_cmd1_header<'a> {
+    pub data: &'a mut [u8; 0x90]
+}
+
+impl <'a> kirk_cmd1_header <'a> {
+
+    pub fn new(slice: &'a mut [u8]) -> Result<Self, KirkError> {
+        if slice.len() < 0x90 {
+            return Err(KirkError::SizeError)
+        }
+        let data: &'a mut [u8; 0x90] = (&mut slice[..0x90])
+            .try_into()
+            .unwrap(); // I can explain: Above I'm making sure that the len is valid. Therefore is
+                       // literally impossible that this fails. Also, there's a small explanation
+                       // inside decision_designs.md that explains deeply this code
+
+        Ok(Self { data: data })
+    }
+
+    pub fn aes_key() -> std::ops::Range<usize> {
+        0..0x10
+    }
+
+    pub fn header_sig_r() -> std::ops::Range<usize> {
+        0x10..0x24
+    }
+
+    pub fn header_sig_s() -> std::ops::Range<usize> {
+        0x24..0x38
+    }
+
+    pub fn data_sig_r() -> std::ops::Range<usize> {
+        0x38..0x4C
+    }
+
+    pub fn data_sig_s() -> std::ops::Range<usize> {
+        0x4C..0x60
+    }
+
+    pub fn mode(&self) -> Result<u32,KirkError> {
+        Ok(read_u32_le(self.data, 0x60)?)
+    }
+    
+    pub fn ecdsa_hash(&self) -> u8 {
+        self.data[0x64]
+    }
+
+    // unk3 is an array of 11 bytes, so it goes from 0x65 to 0x70
+    pub fn unk3() -> std::ops::Range<usize> {
+        0x65..0x70
+    }
+
+    pub fn data_size(&self) -> Result<u32, KirkError> {
+        Ok(read_u32_le(self.data, 0x70)?)
+    }
+
+    pub fn data_offset(&self) -> Result<u32, KirkError> {
+        Ok(read_u32_le(self.data, 0x74)?)
+    }
+
+    pub fn unk4() -> std::ops::Range<usize> {
+        0x78..0x80
+    }
+
+    // unk5 is the final 16 bytes, which leads to push us exactly to the 0x90 limit!!!!!!!!!!!!!!!!!!1
+    pub fn unk5() -> std::ops::Range<usize> {
+        0x80..0x90
+    }
+}
+
+fn read_u32_le(buf: &[u8], offset: usize) -> Result<u32, KirkError> {
+    let bytes: [u8; 4] = buf.get(offset..offset + 4).ok_or(KirkError::SizeError)?.try_into()?;
+    Ok(u32::from_le_bytes(bytes))
+}
+
+fn read_i32_le(buf: &[u8], offset: usize) -> Result<i32, KirkError> {
+    Ok (i32::from_le_bytes ( buf.get(offset..offset+4).ok_or(KirkError::SizeError)?.try_into()?))
+}

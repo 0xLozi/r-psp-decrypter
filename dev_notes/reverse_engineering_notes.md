@@ -500,6 +500,35 @@ Sleep more...While looking at the original code, I haven't noticed that typ6 was
 
 
 
+### Continuation
+I got really stuck at this point to be specific:
+```c
+	constexpr auto offset = sizeof(PSP_Header)-sizeof(KIRK_CMD1_ECDSA_HEADER)-sizeof(type6.prxHeader);
+	KIRK_CMD1_ECDSA_HEADER *header = reinterpret_cast<KIRK_CMD1_ECDSA_HEADER *>(outbuf+offset);
+
+	if (outbuf != inbuf)
+	{
+		memcpy(outbuf, inbuf, size);
+	}
+
+	memset(header, 0, sizeof(KIRK_CMD1_ECDSA_HEADER));
+	memcpy(outbuf+offset+0x40, type6.ecdsaSignatureTail, sizeof(type6.ecdsaSignatureTail));
+	memcpy(reinterpret_cast<u8*>(&header->data_size), type6.kirkMetadata, sizeof(type6.kirkMetadata));
+	memcpy(reinterpret_cast<u8*>(header)+sizeof(KIRK_CMD1_ECDSA_HEADER), type6.prxHeader, sizeof(type6.prxHeader));
+	decryptKirkHeader(reinterpret_cast<u8*>(header), type6.kirkHeader, xorbuf.cbegin()+0x10, pti->code);
+	header->mode = 1;
+	header->ecdsa_hash = 1;
+
+	if (sceUtilsBufferCopyWithRange(outbuf, size, reinterpret_cast<u8*>(header), size - offset, KIRK_CMD_DECRYPT_PRIVATE) != 0)
+	{
+		return -4;
+	}
+
+	return decryptSize;
+```
+Let me explain: What it does inside line 1 is to perform a reinterpretation_cast, which basically create a pointer of type KIRK_CMD1_ECDSA_HEADER and points it into a certain range of the outbuff. To be specific at outbuf index + offset. So it might be outbuff + 0x90, because offset is 0x40 (from what I've calculated). So the reinterpretation starts from `[0x40..]` up to the final.
+
+`offset = 0x150 - 0x90 - 0x80 = 0x40`, so `header` is `outbuf + 0x40` reinterpreted as a `KIRK_CMD1_ECDSA_HEADER*`. It is a typed view over `0x40..0xD0` (0x90 bytes). Nothing is copied or parsed at that line.
 
 
 

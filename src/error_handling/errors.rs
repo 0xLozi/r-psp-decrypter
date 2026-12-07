@@ -97,4 +97,7 @@ pub enum KirkError {
 
     #[error("Unpad Error")]
     UnpadError,
+
+    #[error("Size Error")]
+    SizeError,
 }
