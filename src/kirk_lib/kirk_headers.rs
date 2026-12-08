@@ -59,7 +59,7 @@ impl KirkCmd1Header {
     }
 
     pub fn data_size(&self) -> Result<u32, KirkError> {
-        return Ok (
+    return Ok (
             u32::from_le_bytes(
                 self.data[0x70..0x74]
                 .try_into()
@@ -353,6 +353,10 @@ impl <'a> kirk_cmd1_header <'a> {
 
     pub fn data_size(&self) -> Result<u32, KirkError> {
         Ok(read_u32_le(self.data, 0x70)?)
+    }
+
+    pub fn data_size_r() -> std::ops::Range<usize> {
+        0x70..0x70+4
     }
 
     pub fn data_offset(&self) -> Result<u32, KirkError> {

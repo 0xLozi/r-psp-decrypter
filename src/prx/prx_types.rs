@@ -371,7 +371,7 @@ fn psp_decrypt_type6(inbuff: &mut [u8], outbuf: &mut [u8], external_seed: &[u8;1
     // 0x150
     //
     // let offset_size = 0x150 - 0x90 - 0x80 = 0x40;
-    let mut offset = 0x40 as usize;
+    let offset = 0x40 as usize;
 
 
 	//KIRK_CMD1_ECDSA_HEADER *header = reinterpret_cast<KIRK_CMD1_ECDSA_HEADER *>(outbuf+offset);
@@ -382,8 +382,51 @@ fn psp_decrypt_type6(inbuff: &mut [u8], outbuf: &mut [u8], external_seed: &[u8;1
     header.data.fill(0);
     // 0x40 (offset) + 0x40 = 0x80
     // outbuf[0x80..].copy_from_slice(type6.ecdsa_signature_trail());
+    //memcpy(outbuf+offset+0x40, type6.ecdsaSignatureTail, sizeof(type6.ecdsaSignatureTail));
+    // basically it copies from outbuf[0+offset+0x40..x] meaning x = type6.ecdsa_signature_trail. In
+    // order to perform this: type6.ecdsa_signature_trail = 
+    //
+    //pub fn ecdsa_signature_trail(&self) -> &[u8] { &self.data[ECDSASIGNATURETRAIL] }
+    // so we copy ecdsa_signature_trail and we use size of the len() as a limiter
 
+    // I think I don't need this now
+    //let start = offset+0x40;
+    let len_ecdsa_sig = type6.ecdsa_signature_trail().len();
 
+    header.data
+        .get_mut(0x40..0x40+len_ecdsa_sig)
+        .ok_or(PspError::SizeError)?
+        .copy_from_slice(type6.ecdsa_signature_trail());
+
+	//memcpy(reinterpret_cast<u8*>(&header->data_size), type6.kirkMetadata, sizeof(type6.kirkMetadata));
+    let header_r_ds = kirk_cmd1_header::data_size_r().start;
+
+    //const KIRKMETADATA: Range<usize> = 0xC0..0xD0;
+    let km_r = (0xD0 - 0xC0) as usize;
+
+    header.data[
+        header_r_ds
+            ..
+        header_r_ds + km_r
+    ].copy_from_slice(type6.kirk_metadata());
+
+	//memcpy(reinterpret_cast<u8*>(header)+sizeof(KIRK_CMD1_ECDSA_HEADER), type6.prxHeader, sizeof(type6.prxHeader));
+    // header, inside outbuf is at 0x40 and goes up to 0x40+0x90. Then the index above goes from
+    // 0x40 + the size of kirk_cmd1_header (0x90) up to prxheader. So knowing that, the indexes hare
+    // 0x40+0x90 up to (0x40+0x90) + type6.prxheader.len().
+    // Since I have to use outbuff to perform the copy, I can't have more than 1 outliving mutable
+    // references. Therefore I have to drop header BEFORE using outbuf again.
+    // Before dropping header, I have to note the len 
+    let header_len = header.data.len(); // which is 0x90
+    drop(header);
+
+    let start = offset + header_len;
+    let prx_header = type6.prx_header();
+
+    outbuf
+        .get_mut(start..start + prx_header.len())
+        .ok_or(PspError::SizeError)?
+        .copy_from_slice(prx_header);
 
     Ok(9853)
 }
