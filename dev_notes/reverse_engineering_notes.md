@@ -532,6 +532,141 @@ Let me explain: What it does inside line 1 is to perform a reinterpretation_cast
 
 
 
+```c
+	decryptKirkHeader(reinterpret_cast<u8*>(header), type6.kirkHeader, xorbuf.cbegin()+0x10, pti->code);
+```
+I'm trying to understand this:
+`auto xorbuf = expandSeed(pti->key, pti->code);`
+
+`xorbuff` is the result of expandSeed, basically what it returns expandSeed is this:
+`std::array<u8, 0x90>`
+
+So xorbuff is an array of u8 of size `0x90`
+
+Now what I know about cbegin() is that calling that functions converts that xorbuff into an iterator, and with that I can advance 0x10 positions of that iterator, but then it still is an iterator at that point. And the functions expects that it receives this:
+
+`static void decryptKirkHeader(u8 *outbuf, const u8 *inbuf, It xorbuf, int key)`
+
+Oh wait, it receives an Iterator, OOOOOH wait, I didn't know it, what exactly is this?:
+```c
+template<typename It>
+static void decryptKirkHeader(u8 *outbuf, const u8 *inbuf, It xorbuf, int key)
+the template above?
+template<typename It>
+static void decryptKirkHeader(u8 *outbuf, const u8 *inbuf, It xorbuf, int key)
+{
+	for (auto i = 0; i < 0x40; ++i)
+	{
+		outbuf[i] = inbuf[i] ^ *xorbuf++;
+	}
+
+	kirk7(outbuf, outbuf, 0x40, key);
+
+	for (auto i = 0; i < 0x40; ++i)
+	{
+		outbuf[i] = outbuf[i] ^ *xorbuf++;
+	}
+}
+```
+
+This is the complete one, but from what I see is that the implementation that I did was:
+```rust
+fn decrypt_kirk_header(outbuf: &mut [u8], inbuf: &[u8], xorbuf: &[u8], key_id: i32) -> Result<(), KirkError>{
+    for i in 0..0x40 {
+        outbuf[i] = inbuf[i] ^ xorbuf[i];
+    }
+
+    kirk7(&mut outbuf[0..0x40], key_id)?;
+
+    for i in 0..0x40 {
+        outbuf[i] ^= xorbuf[0x40+i];
+    }
+
+    Ok(())
+}
+```
+
+Is it ok for me to treat xorbuff as a fat pointer rather than an Iterator?
+From what I've researched, is ok, and is idiomatic.
+
+xorbuf.cbegin() + 0x10: cbegin() returns a std::array<u8, 0x90>::const_iterator pointing to index 0. and because std::array provides random access iterators, + 0x10 advances it by 16 bytes and lands into a new const_iterator pointing at xorbuf[0x10].
+So in order to do make the translation correctly, I gotta make sure that I'm sending the correct offsets from oubtuff!!!
+
+### Last piece
+```cpp
+if (sceUtilsBufferCopyWithRange(outbuf, size, reinterpret_cast<u8*>(header), size - offset, KIRK_CMD_DECRYPT_PRIVATE) != 0)
+```
+So basically what we are doing here is calling a function called `sceUtilsBufferCopyWithRange`. Let's remember what this function does:
+
+```cpp
+int sceUtilsBufferCopyWithRange(u8* outbuff, int outsize, u8* inbuff, int insize, int cmd);
+```
+so it takes outbuff, outsize, then inbuff, insize and then finally the command that specifies what exactly does. Let's see what's the value of `KIRK_CMD_DECRYPT_PRIVATE`:
+```cpp
+#define KIRK_CMD_DECRYPT_PRIVATE 1
+```
+Let's see how it behaves inside:
+```cpp
+int sceUtilsBufferCopyWithRange(u8* outbuff, int outsize, u8* inbuff, int insize, int cmd)
+{
+  switch(cmd)
+  {
+    case KIRK_CMD_DECRYPT_PRIVATE: return kirk_CMD1(outbuff, inbuff, insize); break;
+    // more cases
+
+```
+Ok now I think I remember what this function does. So for `KIRK_CMD_DECRYPT_PRIVATE` calls `kirk_CMD1(outbuff, inuff, insize)`. Interesting, I think I have implemented `kirk_CMD1()`... I have it unimplemented, I remember why: It was because of the ecdsa and why I moved all the logic intro deprecated.
+
+I have to dissect and see exactly what the code does (`kirk_CMD1`) cause I can barely remember.
+1. Creates a header by reinterpreting cast to inbuff (zero-copy)
+2. Creates a keys header_keys (`&[u8; 32]`)
+3. Creates an AES context
+4. Performs 3 conditionals:
+    - `if (size < 0x90) return invalid size;`
+    - `if (is_kirk_initialized == 0) return not_initialized;`
+    - `if (header->mode != KIRK_MODE_CMD1) return KIRK_INVALID_MODE;`
+5. Calls `AES_cbc_decrypt(&aes_kirk1, inbuff (u8*)&keys, 16*2);` which comments //decrypt AES & CMAC KEY to temp buffer
+
+But wait, before reverse engineering the conditional, We have to see if g_checkEsda is being modified from 0 (initialization) to 1. Let's trace the function positionet at decrypt_type6:
+
+**entry path for a .psp / eboot.bin**
+pspDecryptPRX (PrxDecrypter.cpp:1077):
+
+```cpp
+kirk_init();              // :1079
+...
+pspDecryptType0(...);     // :1085  (fails for type6)
+pspDecryptType1(...);     // :1093
+pspDecryptType2(...);     // :1101
+pspDecryptType5(...);     // :1109
+pspDecryptType6(...);     // :1117  succeeds for type6
+```
+Initialization of g_checkEcdsa
+`libkirk/kirk_engine.c:35:`
+`int g_checkEsda = 0`
+
+A global with an explicit 0 initializer.
+
+- kirk_init() (:665) → kirk_init2() (:670) initializes g_fuse90, g_fuse94, sets aes_kirk1, and sets is_kirk_initialized = 1 (:702-709). It does not touch `g_checkEcdsa`.
+- None of pspDecryptType0..6, PRXType6::decrypt, kirk7, or sceUtilsBufferCopyWithRange touch it either.
+
+**Verdict:**
+g_checkEcdsa == 0 always — it is initialized to 0 and never modified anywhere in the program.
+
+**Therefore, I can skip the entire conditional and implement this:**
+```cpp
+AES_set_key(&k1, keys.AES, 128);
+AES_cbc_decrypt(&k1, inbuff+sizeof(KIRK_CMD1_HEADER)+header->data_offset, outbuff, header->data_size);  
+
+return KIRK_OPERATION_SUCCESS;
+```
+
+
+
+
+
+
+
 
 
 

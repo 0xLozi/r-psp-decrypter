@@ -341,9 +341,17 @@ impl <'a> kirk_cmd1_header <'a> {
     pub fn mode(&self) -> Result<u32,KirkError> {
         Ok(read_u32_le(self.data, 0x60)?)
     }
+
+    pub fn mode_r() -> usize {
+        0x60
+    }
     
     pub fn ecdsa_hash(&self) -> u8 {
         self.data[0x64]
+    }
+
+    pub fn ecdsa_hash_r() -> usize {
+        0x64
     }
 
     // unk3 is an array of 11 bytes, so it goes from 0x65 to 0x70

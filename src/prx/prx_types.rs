@@ -428,6 +428,50 @@ fn psp_decrypt_type6(inbuff: &mut [u8], outbuf: &mut [u8], external_seed: &[u8;1
         .ok_or(PspError::SizeError)?
         .copy_from_slice(prx_header);
 
+	//decryptKirkHeader(reinterpret_cast<u8*>(header), type6.kirkHeader, xorbuf.cbegin()+0x10, pti->code);
+    // It takes the index of header (0x40) as the destination file, then the source is
+        // type6.kirkHeader, the xorbuff that it sends goes 0x10 bytes of displacement from the
+        // starting point. And the code is from pti.
+    decrypt_kirk_header(&mut outbuf[0x40..], &type6.kirk_header(), &xorbuff[0x10..], pti.code as i32)?;
+
+	//header->mode = 1;
+	//header->ecdsa_hash = 1;
+    // header.mode offset (inside header): 0x60 -> so in outbuff = 0x40+ 0x60 and change it to 1.
+    // But remember: mode ix 0x60..0x60+4 since it's u32 so 8*4 = 32.
+    // And ecdsa_hash happens the same but with u8: offset (inside header): 0x64
+    let header = kirk_cmd1_header::new(&mut outbuf[offset..])?;
+
+    header.data[kirk_cmd1_header::mode_r()] = 1;
+    header.data[kirk_cmd1_header::ecdsa_hash_r()] = 1;
+
+    
+	//(sceUtilsBufferCopyWithRange(outbuf, size, reinterpret_cast<u8*>(header), size - offset, KIRK_CMD_DECRYPT_PRIVATE) != 0)
+    // So it sends outbuff, then size of outbuff, outbuff+0x40, size-offset which makes sense so
+    // then it doesn't go past the boundaries
+    //int sceUtilsBufferCopyWithRange(u8* outbuff (outbuff), outsize (outbuff.len()), u8* inbuff (header literally, whichmeans outbuff+0x40), int insize (outbuff.len() - 0x40, which makes sense), int cmd(well, decyrpt Private))
+    //
+    // and sceUtils calls int kirk_CMD1(u8* outbuff, u8* inbuff, int size) like this: 
+    // case KIRK_CMD_DECRYPT_PRIVATE: return kirk_CMD1(outbuff, inbuff, insize); break;
+    // So what it receives kirk_cmd1 is: outbuff: outbuff, inbuff: outbuff+0x40, insize:
+    // outbuff.len() - 0x40;
+
+    let mut keys = [0u8;32];
+    
+    //AES_cbc_decrypt(&aes_kirk1, inbuff, (u8*)&keys, 16*2); //decrypt AES & CMAC key to temp buffer
+    //Which is from AES.h file: void AES_cbc_decrypt(AES_ctx *ctx, const u8 *src, u8 *dst, int size);
+
+    // so &aes_kirk1 is the context, the source is inbuff, and the destination is `keys`, and the
+    // size obiously will be 32.
+    // &aes_kirk1 basically is this: AES_ctx aes_kirk1; //global it says. Ok is being initialized
+    // inside kirk_init2()
+
+    //- Source: inbuff = the start of the 0x90-byte KIRK header (i.e. outbuf + 0x40).
+    //- Length: 32 bytes = two AES blocks (16 * 2).
+    //- Destination: a separate 32-byte buffer (keys). Do not decrypt in place — inbuff must stay intact because header->ecdsa_hash (inbuff[0x64]), the signatures, data_size, etc. are still needed afterward.
+    //- Mode: this code's AES_cbc_decrypt is CBC with IV = 0 (see below), AES-128.
+    
+
+
     Ok(9853)
 }
 
