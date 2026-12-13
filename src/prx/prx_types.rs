@@ -195,22 +195,18 @@ fn psp_decrypt_type2(inbuf: &mut [u8], outbuf: &mut Option<&mut [u8]>) -> Result
     }
     println!("The decryption is valid!!!");
 
-    let mut kirk_header= [0u8;0x40]; // Like, the size of kirk_header
-
-    // Idk why they do this,sony is kinda weird but I trust the bytes!!!
-    let xorbuff_after_10 = &xorbuf[0x10..];
-
-    decrypt_kirk_header(&mut kirk_header, type2.kirk_header(), xorbuff_after_10, key_id)?;
-
+    // memset(header, 0, sizeof(KIRK_CMD1_HEADER));
     let mut final_kirk_header = [0u8; 0x90];
-    final_kirk_header[0x00..0x40].copy_from_slice(&kirk_header);
-    final_kirk_header[0x60..0x70].copy_from_slice(type2.kirk_metadata());
 
-    // Sony-specific case (Type 2): Sony removed the mode byte to obfuscate the file.
-    // We explicitly set 'mode = 1' at offset 0x70 because our KirkCmd1Header
-    // structure requires this flag to determine whether to enable the
-    // AES-128-CBC decryption engine.
-    final_kirk_header[0x70] = 1;
+    // memcpy(&header->data_size, type2.kirkMetadata, sizeof(type2.kirkMetadata));
+    final_kirk_header[0x70..0x80].copy_from_slice(type2.kirk_metadata());
+
+    // decryptKirkHeader((u8*)header, type2.kirkHeader, xorbuf.cbegin()+0x10, pti->code);
+    let xorbuff_after_10 = &xorbuf[0x10..];   
+    decrypt_kirk_header(&mut final_kirk_header[..0x40], type2.kirk_header(), xorbuff_after_10, key_id)?; // The first 0x40 bytes are being stored while decrypting
+
+    // header->mode = 1; (Sony stripped this byte in Type 2; 1 enables AES-128-CBC)
+    final_kirk_header[0x60..0x64].copy_from_slice(&1u32.to_le_bytes());
 
     let kirk_cmd = KirkCmd1Header::new(&final_kirk_header);
 
@@ -469,6 +465,8 @@ fn psp_decrypt_type6(inbuff: &mut [u8], outbuf: &mut [u8], external_seed: &[u8;1
     //- Length: 32 bytes = two AES blocks (16 * 2).
     //- Destination: a separate 32-byte buffer (keys). Do not decrypt in place — inbuff must stay intact because header->ecdsa_hash (inbuff[0x64]), the signatures, data_size, etc. are still needed afterward.
     //- Mode: this code's AES_cbc_decrypt is CBC with IV = 0 (see below), AES-128.
+
+    //AES_cbc_decrypt(&aes_kirk1, inbuff, (u8*)&keys, 16*2); //decrypt AES & CMAC key to temp buffer
     
 
 
