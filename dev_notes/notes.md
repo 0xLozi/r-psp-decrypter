@@ -1,5 +1,5 @@
 ## Dev Notes: Why we add + 0x10 padding to KIRK decryption buffers
-**The Code in Question:**
+**The Code in Question:**type2
 ```Rust
 // memcpy(pOut, pIn, cbIn + 0x10); // copy a little more for $10 page alignment
 // The same would be
