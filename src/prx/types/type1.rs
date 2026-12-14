@@ -1,6 +1,6 @@
-use sha1::{Sha1, Digest};
-use crate::kirk_lib::kirk_engine::{kirk7};
-use crate::error_handling::errors::{KirkError};
+use crate::error_handling::errors::KirkError;
+use crate::kirk_lib::kirk_engine::kirk7;
+use sha1::{Digest, Sha1};
 
 const MIN_LEN: usize = 0x150;
 
@@ -12,17 +12,17 @@ impl PrxType1 {
     /// Construye un nuevo PrxType1 a partir de los datos crudos del archivo.
     pub fn new(prx: &[u8]) -> Result<Self, KirkError> {
         if prx.len() < MIN_LEN {
-            return Err(KirkError::InvalidSize)
+            return Err(KirkError::InvalidSize);
         }
-        let mut data = [0u8;MIN_LEN];
-        
+        let mut data = [0u8; MIN_LEN];
+
         // utilizamos los offsets del C++ original:
-        data[0..4].copy_from_slice(&prx[0xD0..0xD4]);       // tag
-        data[4..0x18].copy_from_slice(&prx[0xD4..0xE8]);    // sha1 (20 bytes / 0x14)
+        data[0..4].copy_from_slice(&prx[0xD0..0xD4]); // tag
+        data[4..0x18].copy_from_slice(&prx[0xD4..0xE8]); // sha1 (20 bytes / 0x14)
         data[0x18..0x40].copy_from_slice(&prx[0xE8..0x110]); // unused (40 bytes / 0x28)
-        data[0x40..0x80].copy_from_slice(&prx[0x110..0x150]);// kirkBlock parte 1 (64 bytes / 0x40)
-        data[0x80..0xD0].copy_from_slice(&prx[0x80..0xD0]);  // kirkBlock parte 2
-        data[0xD0..0x150].copy_from_slice(&prx[0..0x80]);    // prxHeader (128 bytes / 0x80)
+        data[0x40..0x80].copy_from_slice(&prx[0x110..0x150]); // kirkBlock parte 1 (64 bytes / 0x40)
+        data[0x80..0xD0].copy_from_slice(&prx[0x80..0xD0]); // kirkBlock parte 2
+        data[0xD0..0x150].copy_from_slice(&prx[0..0x80]); // prxHeader (128 bytes / 0x80)
 
         Ok(Self { data })
     }
@@ -32,10 +32,10 @@ impl PrxType1 {
         // Nuestro 'sha1' empieza en el offset 4.
         // 4 + 12 (0xC) = 16 (0x10).
         // Si queremos desencriptar 160 bytes (0xA0): 16 + 160 = 176 (0xB0).
-        
+
         // Rust nos obliga a ser explicito y seguros...
         kirk7(&mut self.data[0x10..0xB0], key_id)?;
-        
+
         Ok(())
     }
 
@@ -63,7 +63,7 @@ impl PrxType1 {
     /// Devuelve la cabecera final del PRX
     pub fn prx_header(&self) -> &[u8] {
         &self.data[0xD0..0x150]
-    }    
+    }
 
     // SHA_CTX ctx;
     // SHAInit(&ctx);
@@ -84,5 +84,4 @@ impl PrxType1 {
         let hash_calculated = hasher.finalize();
         hash_calculated[..] == self.sha1()[..]
     }
-
 }

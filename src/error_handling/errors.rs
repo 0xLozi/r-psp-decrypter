@@ -4,13 +4,13 @@ use thiserror::Error;
 pub enum PspError {
     #[error("El archivo es demasiado pequeño para ser un PRX válido")]
     InvalidHeader,
-    
+
     #[error("Magic number inválido: 0x{0:X}")]
     InvalidMagicNumber(u32),
-    
+
     #[error("I/O Error: {0}")]
     Io(#[from] std::io::Error),
-    
+
     #[error("Error converting slice: {0}")]
     SliceConversion(#[from] std::array::TryFromSliceError),
 
@@ -63,9 +63,8 @@ pub enum PspError {
     MissingArguments,
 
     #[error("The file is corrupted")]
-    CorruptedFile
+    CorruptedFile,
 }
-
 
 #[derive(Error, Debug)]
 pub enum KirkError {

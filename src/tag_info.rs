@@ -1,5 +1,4 @@
-
-// THIS IS DECRYPTION 1 
+// THIS IS DECRYPTION 1
 pub enum KeyType {
     U32(&'static [u32; 36]),
     U8(&'static [u8; 144]),
@@ -22,4 +21,3 @@ pub struct TAG_INFO2 {
     pub type_code: Option<u8>,
     pub seed: Option<&'static [u8; 16]>,
 }
-
